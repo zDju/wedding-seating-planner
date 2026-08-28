@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seating Planner</title>
+<style>
+  :root{
+    --bg:#f6f4f0; --panel:#ffffff; --ink:#2b2622; --muted:#8a8178;
+    --line:#e5dfd6; --accent:#b08d57; --accent-ink:#7c6238;
+    --danger:#c73e3e; --ok:#3e8a52; --sel:#fdf3e3;
+    --map-w:1100px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
+
+  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header h1{font-size:18px;margin:0;white-space:nowrap}
+  header h1 small{color:var(--muted);font-weight:400}
+  #stats{font-size:13px;color:var(--muted)}
+  #stats b{color:var(--ink)}
+  .toolbar{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent-ink)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{filter:brightness(.95);color:#fff}
+  button.toggled{background:var(--sel);border-color:var(--accent);color:var(--accent-ink)}
+  .sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+
+  .menu-wrap{position:relative}
+  .menu{position:absolute;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:5px;min-width:210px;z-index:60}
+  .menu[hidden]{display:none}
+  .menu button{display:block;width:100%;text-align:left;border:none;border-radius:6px;padding:8px 10px}
+  .menu button:hover{background:var(--sel)}
+  .menu hr{border:none;border-top:1px solid var(--line);margin:5px 2px}
+
+  main{flex:1;display:flex;min-height:0}
+  aside{width:320px;min-width:260px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .side-controls{padding:10px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+  .side-controls input[type=search],.side-controls select{font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff;color:var(--ink)}
+  .side-controls label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer}
+
+  #guest-list{flex:1;overflow-y:auto;padding:4px 0 30px}
+  .group-head{position:sticky;top:0;background:var(--panel);padding:8px 12px 4px;font-size:11px;font-weight:700;letter-spacing:.4px;color:var(--muted);text-transform:uppercase;display:flex;justify-content:space-between;border-bottom:1px solid var(--line);z-index:1}
+  .guest{display:flex;align-items:center;gap:8px;padding:5px 12px;font-size:13.5px;cursor:pointer;border-left:3px solid transparent}
+  .guest:hover{background:var(--sel)}
+  .guest.selected{background:var(--sel);border-left-color:var(--accent)}
+  .guest.assigned{opacity:.55}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .guest .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .guest .where{font-size:11px;color:var(--muted);white-space:nowrap}
+  .guest .unassign{border:none;background:none;color:var(--muted);font-size:13px;padding:0 2px;line-height:1}
+  .guest .unassign:hover{color:var(--danger)}
+  .side-empty{padding:20px 14px;color:var(--muted);font-size:13px;line-height:1.5}
+
+  #map-col{flex:1;display:flex;flex-direction:column;min-width:0}
+  #floor-tabs{display:flex;gap:8px;padding:10px 14px 0;align-items:flex-end;flex-wrap:wrap}
+  #floor-tabs .tab{border-radius:10px 10px 0 0;border-bottom:none;padding:8px 14px;font-size:14px;background:#efeae2;color:var(--muted);display:flex;align-items:center;gap:8px}
+  #floor-tabs .tab.active{background:var(--panel);color:var(--ink);font-weight:600;border-color:var(--accent)}
+  #floor-tabs .tab .occ{font-size:12px;color:var(--muted);font-weight:400}
+  #floor-tabs .tab .cog{font-size:12px;opacity:.6}
+  #floor-tabs .addfloor{border-radius:8px;padding:6px 10px;font-size:13px;margin-bottom:2px}
+  #map-wrap{flex:1;overflow:auto;position:relative;display:flex;align-items:flex-start;justify-content:center;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:0 10px 10px 10px;margin:0 14px 14px}
+  svg{max-width:100%;height:auto;display:block}
+  #map-empty{color:var(--muted);font-size:14px;text-align:center;padding:60px 20px;line-height:1.6}
+
+  .tbl{cursor:pointer}
+  .tbl .shape{fill:#fff;stroke:#cbc2b4;stroke-width:3}
+  .tbl:hover .shape{stroke:var(--accent)}
+  .tbl.full .shape{stroke:var(--ok)}
+  .tbl.over .shape{stroke:var(--danger);fill:#fdeeee}
+  .tbl text{pointer-events:none;user-select:none}
+  .tbl .tname{font-size:22px;font-weight:600;fill:var(--ink)}
+  .tbl .tcount{font-size:19px;fill:var(--muted)}
+  .tbl.over .tcount{fill:var(--danger);font-weight:700}
+
+  .fx rect.body{fill:#f0ece5;stroke:#d8d0c4;stroke-width:2;stroke-dasharray:8 6}
+  .fx text{font-size:19px;fill:var(--muted);pointer-events:none;user-select:none}
+  .fx.solid rect.body{fill:#cfc7ba;stroke:#b0a693;stroke-dasharray:none}
+  .fx.door rect.body{fill:#fff;stroke:var(--accent);stroke-width:3;stroke-dasharray:none}
+  .fx.door path.swing{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:5 4}
+  .fx.plain rect.body{fill:none;stroke:none}
+  .fx.link{cursor:pointer}
+  .fx.link rect.body{fill:#efe7d9}
+  .fx.link:hover rect.body{stroke:var(--accent)}
+  .fx.link:hover text{fill:var(--accent-ink)}
+  body.editing .fx{cursor:grab}
+  body.editing .tbl{cursor:grab}
+  .handle{fill:#fff;stroke:var(--accent);stroke-width:2;cursor:nwse-resize}
+  .pickbox{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
+  .tbl.picked .shape{stroke:var(--accent)}
+  .fx.picked rect.body{stroke:var(--accent)}
+
+  #hint,#editbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:12px;font-size:13px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:50}
+  #hint button,#editbar button{background:rgba(255,255,255,.15);border:none;color:#fff;padding:4px 10px}
+  #hint[hidden],#editbar[hidden],#editbar button[hidden]{display:none}
+  #editbar button:disabled{opacity:.35;cursor:default}
+  #editbar #eb-del{background:rgba(199,62,62,.9)}
+  #editbar.idle{background:rgba(43,38,34,.9);font-size:12.5px}
+  body.editing #hint{display:none}
+
+  #overlay{position:fixed;inset:0;background:rgba(30,25,20,.45);display:flex;align-items:center;justify-content:center;z-index:100}
+  #overlay[hidden]{display:none}
+  .modal{background:var(--panel);border-radius:14px;width:min(460px,92vw);max-height:86vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .modal.wide{width:min(620px,94vw)}
+  .modal-head{display:flex;align-items:flex-start;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);gap:10px}
+  .modal-head h2{margin:0;font-size:16px}
+  .modal-head .occ{font-size:13px;color:var(--muted);margin-top:2px}
+  .modal-body{overflow-y:auto;padding:10px 16px 16px}
+  .seated{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13.5px}
+  .seated .name{flex:1}
+  .seated button{border:none;background:none;color:var(--muted);padding:0 4px;font-size:14px}
+  .seated button:hover{color:var(--danger)}
+  .empty-note{color:var(--muted);font-size:13px;padding:8px 0}
+  .add-box{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+  .add-box input{font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff;color:var(--ink)}
+  #add-results{max-height:180px;overflow-y:auto;margin-top:4px}
+  #add-results .guest{padding:5px 4px}
+  details.props{margin-top:12px;border-top:1px solid var(--line);padding-top:8px;font-size:13px}
+  details.props summary{cursor:pointer;color:var(--muted)}
+  .edit-row{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .edit-row label{width:130px;color:var(--muted);font-size:12px;flex:none}
+  .edit-row input,.edit-row select{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;flex:1;background:#fff;color:var(--ink);min-width:0}
+  .edit-row input[type=checkbox]{flex:none}
+  .edit-row .hint{font-size:11px;color:var(--muted)}
+  .edit-actions{display:flex;gap:8px;margin-top:14px}
+  .edit-actions .del{color:var(--danger);border-color:#e7c7c7;margin-left:auto}
+  .type-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+  .type-grid button{text-align:left;padding:10px;display:flex;align-items:center;gap:8px}
+  .type-grid button .ic{font-size:17px;width:22px;text-align:center;flex:none}
+
+  footer{padding:6px 16px;font-size:12px;color:var(--muted);background:var(--panel);border-top:1px solid var(--line);display:flex;gap:18px;flex-wrap:wrap}
+
+  /* --- mobile --- */
+  html{touch-action:manipulation}
+  @media (max-width: 820px){
+    header{padding:8px 10px;gap:6px}
+    header h1{font-size:16px}
+    #stats{order:1;font-size:12px}
+    .toolbar{order:2;width:100%;margin-left:0;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+    .toolbar button{white-space:nowrap;flex:none}
+    .sep{display:none}
+    main{flex-direction:column}
+    aside{width:100%;min-width:0;flex:none;height:40vh;border-right:none;border-bottom:1px solid var(--line)}
+    .side-controls{padding:8px;gap:6px;flex-direction:row;flex-wrap:wrap}
+    .side-controls input[type=search]{flex:1 1 100%;font-size:16px}
+    .side-controls select{flex:1;width:auto;font-size:16px}
+    .side-controls label{flex:none}
+    .guest{padding:9px 12px}
+    #map-col{flex:1;min-height:0}
+    #floor-tabs{padding:8px 8px 0}
+    #map-wrap{margin:0 8px 8px;padding:6px;justify-content:flex-start;align-items:flex-start}
+    svg{max-width:none;width:var(--map-w);flex:none}
+    body.editing svg{touch-action:none}
+    .add-box input,.edit-row input,.edit-row select{font-size:16px}
+    .edit-row label{width:110px}
+    #hint{max-width:94vw;flex-wrap:wrap;justify-content:center;bottom:10px}
+    footer{display:none}
+  }
+
+  #print-view{display:none}
+  @media print{
+    body>header,body>main,body>footer,#hint,#overlay{display:none!important}
+    #print-view{display:block;font-size:12px}
+    #print-view h1{font-size:18px;margin:0 0 2px}
+    #print-view .pdate{color:#666;margin:0 0 14px}
+    #print-view h2.pfloor{font-size:14px;margin:12px 0 6px;border-bottom:1px solid #ccc;padding-bottom:2px}
+    #print-view .pgrid{column-count:3;column-gap:18px}
+    #print-view .ptable{break-inside:avoid;border:1px solid #bbb;border-radius:8px;padding:8px 10px;margin:0 0 10px}
+    #print-view .ptable h3{margin:0 0 4px;font-size:13px}
+    #print-view .ptable h3 small{color:#888;font-weight:400}
+    #print-view ol{margin:0;padding-left:20px}
+    #print-view li{padding:1px 0}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="event-title">🥂 Seating Planner</h1>
+  <div id="stats"></div>
+  <div class="toolbar">
+    <button id="btn-import-guests" title="Import a guest list from CSV (Group;Name)">Import guests</button>
+    <div class="sep"></div>
+    <button id="btn-import-json" title="Open a previously saved plan (.json)">Open</button>
+    <button id="btn-export-json" class="primary" title="Save the whole plan to a file">Save</button>
+    <button id="btn-export-csv" title="Export the seating list for Excel (.csv)">Export CSV</button>
+    <button id="btn-print" title="Print the seating list by table">Print</button>
+    <div class="sep"></div>
+    <button id="btn-edit" title="Move, resize and add tables, objects and floors">Edit venue</button>
+    <button id="btn-add-table" hidden>+ Table</button>
+    <button id="btn-add-fixture" hidden>+ Object</button>
+    <div class="menu-wrap">
+      <button id="btn-menu" title="More">⋯</button>
+      <div class="menu" id="menu" hidden>
+        <button data-act="details">Event details…</button>
+        <hr>
+        <button data-act="example">Load example project</button>
+        <button data-act="blank">Start a blank project</button>
+        <hr>
+        <button data-act="clear">Clear all seating</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <div class="side-controls">
+      <input type="search" id="search" placeholder="Search guests… (accent-insensitive)">
+      <select id="group-filter"><option value="">All groups</option></select>
+      <label><input type="checkbox" id="show-assigned" checked> Show seated guests</label>
+    </div>
+    <div id="guest-list"></div>
+  </aside>
+  <section id="map-col">
+    <div id="floor-tabs"></div>
+    <div id="map-wrap">
+      <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="map-empty" hidden></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>🧒 = child 4–12 · 👶 = infant &lt;4 (both take a seat)</span>
+  <span>A full table rejects new guests.</span>
+  <span>Click guests (multi-select), then click a table.</span>
+  <span>Everything is saved in this browser automatically.</span>
+</footer>
+
+<div id="hint" hidden>
+  <span id="hint-text"></span>
+  <button id="hint-cancel">Cancel (Esc)</button>
+</div>
+
+<div id="editbar" hidden>
+  <span id="editbar-text"></span>
+  <button id="eb-settings">Settings…</button>
+  <button id="eb-dup">Duplicate</button>
+  <button id="eb-del">Delete</button>
+  <button id="eb-clear">Cancel (Esc)</button>
+</div>
+
+<div id="overlay" hidden>
+  <div class="modal" id="modal"></div>
+</div>
+
+<section id="print-view"></section>
+
+<input type="file" id="file-json" accept=".json,application/json" hidden>
+<input type="file" id="file-csv" accept=".csv,.txt,text/csv,text/plain" hidden>
+
+<script>
+'use strict';
+
+// State shape:
+//   { version, event, floors[], tables[], fixtures[], guests[], assignments{} }
+// Tables and fixtures store their centre point in x/y.
+
+const STORAGE_KEY = 'seating-planner-v2';
+
+const PALETTE = ['#b08d57','#2563eb','#0d9488','#9333ea','#e11d48','#16a34a','#0284c7','#ca8a04','#7c3aed','#db2777'];
+const KIND_LABEL = {o:'adult', d:'child (4–12)', b:'infant (<4)'};
+const KIND_BADGE = {o:'', d:' 🧒', b:' 👶'};
+
+const SEAT = 39;    // spacing between chairs along a table edge (plan units)
+const DEPTH = 64;   // depth of a rectangular table
+const GRID = 10;    // drag/resize snap
+
+// Anything that goes on a floor other than a table.
+// w/h are defaults, cls picks the drawing style, link marks the
+// floor-to-floor connectors that are clickable outside edit mode.
+const FIXTURE_TYPES = {
+  wall:       {label:'Wall',          icon:'',   w:400, h:16,  cls:'solid', noLabel:true},
+  door:       {label:'Door',          icon:'',   w:110, h:18,  cls:'door',  noLabel:true},
+  column:     {label:'Column',        icon:'',   w:50,  h:50,  cls:'solid', noLabel:true},
+  box:        {label:'Blank box',     icon:'',   w:160, h:100, cls:''},
+  text:       {label:'Text label',    icon:'',   w:220, h:40,  cls:'plain'},
+  stairs:     {label:'Stairs',        icon:'🪜', w:170, h:100, cls:'',      link:true},
+  lift:       {label:'Lift',          icon:'🛗', w:110, h:110, cls:'',      link:true},
+  entrance:   {label:'Entrance',      icon:'➡️', w:170, h:80,  cls:''},
+  restroom:   {label:'Restrooms',     icon:'🚻', w:180, h:100, cls:''},
+  music:      {label:'Music / DJ',    icon:'🎵', w:280, h:100, cls:''},
+  stage:      {label:'Stage',         icon:'🎤', w:300, h:120, cls:''},
+  dancefloor: {label:'Dance floor',   icon:'💃', w:400, h:280, cls:''},
+  bar:        {label:'Bar',           icon:'🍸', w:260, h:90,  cls:''},
+  buffet:     {label:'Buffet',        icon:'🍽️', w:280, h:90,  cls:''},
+  cake:       {label:'Cake table',    icon:'🎂', w:140, h:80,  cls:''},
+  gifts:      {label:'Gift table',    icon:'🎁', w:150, h:80,  cls:''},
+  photo:      {label:'Photo booth',   icon:'📷', w:170, h:120, cls:''},
+  kitchen:    {label:'Kitchen',       icon:'🍳', w:220, h:140, cls:''},
+  cloakroom:  {label:'Cloakroom',     icon:'🧥', w:180, h:90,  cls:''},
+  smoking:    {label:'Smoking area',  icon:'🚬', w:180, h:110, cls:''},
+  kids:       {label:'Kids corner',   icon:'🧸', w:200, h:140, cls:''},
+};
+
+// ---------- helpers ----------
+const $ = sel => document.querySelector(sel);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s).toLowerCase().replaceAll('đ','dj').replaceAll('ß','ss').normalize('NFD').replace(/[̀-ͯ]/g,'');
+const clamp = (v,lo,hi) => Math.min(hi, Math.max(lo, v));
+const snap = v => Math.round(v/GRID)*GRID;
+const today = () => new Date().toISOString().slice(0,10);
+
+function nextId(prefix, existing){
+  const used = new Set(existing.map(o=>o.id));
+  let n = existing.length + 1;
+  let id;
+  do { id = prefix + (n++); } while(used.has(id));
+  return id;
+}
+
+// ---------- example project ----------
+// Same content as examples/guests.csv, so the demo and the template stay in sync.
+const EXAMPLE_CSV = `Group;Name
+Couple & Wedding Party;Alex Morgan
+Couple & Wedding Party;Jordan Reyes
+Couple & Wedding Party;Sam Whitfield
+Couple & Wedding Party;Priya Raman
+Couple & Wedding Party;Daniel Okafor
+Couple & Wedding Party;Elena Vasquez
+Couple & Wedding Party;Tom Bergstrom
+Couple & Wedding Party;Nina Kowalski
+Bride's Family;Margaret Morgan
+;Robert Morgan
+;Claire Morgan
+;Henry Morgan*
+;Alice Morgan**
+;Susan Delacroix
+;Paul Delacroix
+;Grace Delacroix
+;Oliver Hartley
+;Beatrice Hartley
+Groom's Family;Carmen Reyes
+;Miguel Reyes
+;Sofia Reyes
+;Mateo Reyes*
+;Lucia Reyes**
+;Antonio Duarte
+;Rosa Duarte
+;Javier Duarte
+;Isabel Navarro
+;Emilio Navarro
+Friends;Maya Chen
+;Wei Chen
+;Owen Fitzgerald
+;Ruby Fitzgerald
+;Kofi Mensah
+;Adwoa Mensah
+;Lars Nilsson
+;Ingrid Nilsson
+;Yuki Tanaka
+;Haruto Tanaka
+;Fatima Al-Rashid
+;Omar Al-Rashid
+Colleagues;Diane Whitcomb
+;Marcus Webb
+;Priscilla Nowak
+;Ben Ortega
+;Hannah Lindqvist
+;Raj Patel
+;Simone Dubois
+;Andrei Popescu
+Vendors;DJ / Music
+;Photographer
+;Videographer
+;Wedding Planner`;
+
+function exampleState(){
+  const guests = parseGuestsCsv(EXAMPLE_CSV);
+  const T = (id,name,cap,x,y,extra={}) =>
+    ({id, name, shape:'rect', cap, orient:'h', floor:'f1', x, y, ...extra});
+  const F = (id,type,floor,x,y,extra={}) =>
+    ({id, type, floor, x, y, w:FIXTURE_TYPES[type].w, h:FIXTURE_TYPES[type].h, rot:0, ...extra});
+
+  const tables = [
+    T('t0','Head table',8,950,130,{oneSided:true}),
+    T('t1','Table 1',10,300,300), T('t2','Table 2',10,560,300),
+    T('t3','Table 3',10,1340,300), T('t4','Table 4',10,1600,300),
+    T('t5','Table 5',8,300,560),  T('t6','Table 6',8,560,560),
+    T('t7','Table 7',8,1340,560), T('t8','Table 8',8,1600,560),
+    {id:'t9', name:'Table 9', shape:'rect', cap:8, orient:'v', floor:'f2', x:400, y:350},
+    {id:'t10',name:'Table 10',shape:'rect', cap:8, orient:'v', floor:'f2', x:570, y:350},
+    {id:'t11',name:'Table 11',shape:'round',cap:8, orient:'h', floor:'f2', x:790, y:350},
+    {id:'t12',name:'Table 12',shape:'round',cap:8, orient:'h', floor:'f2', x:990, y:350},
+  ];
+
+  const fixtures = [
+    // Main Hall: perimeter walls with a door in the south wall
+    F('x1','wall','f1',950,8,{w:1900,h:16}),
+    F('x2','wall','f1',950,892,{w:1900,h:16}),
+    F('x3','wall','f1',8,450,{w:16,h:900}),
+    F('x4','wall','f1',1892,450,{w:16,h:900}),
+    F('x5','door','f1',420,892,{w:140,h:20}),
+    F('x6','entrance','f1',420,800),
+    F('x7','dancefloor','f1',950,470),
+    F('x8','music','f1',950,660),
+    F('x9','bar','f1',250,700),
+    F('x10','buffet','f1',1650,700),
+    F('x11','restroom','f1',1690,810),
+    F('x12','column','f1',700,470), F('x13','column','f1',1200,470),
+    F('x14','cake','f1',1000,800), F('x15','gifts','f1',700,800),
+    F('x16','stairs','f1',130,830,{link:'f2'}),
+    // Mezzanine
+    F('x20','wall','f2',600,8,{w:1200,h:16}),
+    F('x21','wall','f2',600,692,{w:1200,h:16}),
+    F('x22','wall','f2',8,350,{w:16,h:700}),
+    F('x23','wall','f2',1192,350,{w:16,h:700}),
+    F('x24','stairs','f2',130,130,{link:'f1'}),
+    F('x25','bar','f2',1000,130),
+    F('x26','restroom','f2',1010,600),
+    F('x27','photo','f2',250,600),
+    F('x28','text','f2',600,60,{label:'Quieter lounge floor'}),
+  ];
+
+  const assignments = {};
+  guests.filter(g=>g.group==='Couple & Wedding Party').forEach(g=>{ assignments[g.id] = 't0'; });
+
+  return {
+    version: 2,
+    event: {title:'Alex & Jordan', venue:'The Old Granary', date:''},
+    floors: [
+      {id:'f1', name:'Main Hall', w:1900, h:900},
+      {id:'f2', name:'Mezzanine', w:1200, h:700},
+    ],
+    tables, fixtures, guests, assignments,
+  };
+}
+
+function blankState(){
+  return {
+    version: 2,
+    event: {title:'', venue:'', date:''},
+    floors: [{id:'f1', name:'Ground Floor', w:1600, h:900}],
+    tables: [], fixtures: [], guests: [], assignments: {},
+  };
+}
+
+// ---------- state ----------
+let state = load();
+let selected = new Set();     // guests picked for assignment
+let openTableId = null;       // table shown in the modal
+let editMode = false;
+let activeFloor = state.floors[0].id;
+
+// venue items selected in edit mode, keyed 't:<id>' or 'x:<id>'
+let pick = new Set();
+const pickKey = (kind, id) => kind + ':' + id;
+const isPicked = (kind, id) => pick.has(pickKey(kind, id));
+
+function load(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      const s = normalizeState(JSON.parse(raw));
+      if(s) return s;
+    }
+  }catch(e){ console.warn('localStorage load failed', e); }
+  return exampleState();
+}
+
+function save(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch(e){ console.warn('localStorage save failed', e); }
+}
+
+// Also accepts the older format where tables carried an area instead of a floor.
+function normalizeState(s){
+  if(!s || typeof s !== 'object') return null;
+  if(!Array.isArray(s.guests) || !Array.isArray(s.tables)) return null;
+
+  let floors = Array.isArray(s.floors) && s.floors.length ? s.floors : null;
+  let fixtures = Array.isArray(s.fixtures) ? s.fixtures : [];
+
+  if(!floors){
+    // old format: area was 'main' or 'gallery'
+    const areas = [...new Set(s.tables.map(t=>t.area||'main'))];
+    const order = ['main','gallery'].filter(a=>areas.includes(a)).concat(areas.filter(a=>!['main','gallery'].includes(a)));
+    floors = order.map((a,i)=>({id:'f'+(i+1), name:a==='gallery'?'Gallery':(a==='main'?'Main Floor':a), w:1900, h:900}));
+    const areaToFloor = Object.fromEntries(order.map((a,i)=>[a,'f'+(i+1)]));
+    s.tables.forEach(t=>{ t.floor = areaToFloor[t.area||'main'] || floors[0].id; delete t.area; });
+  }
+  const floorIds = new Set(floors.map(f=>f.id));
+
+  const tables = s.tables.map((t,i)=>({
+    id: String(t.id ?? 't'+i),
+    name: String(t.name ?? ('Table '+(i+1))),
+    shape: t.shape === 'round' ? 'round' : 'rect',
+    cap: Math.max(1, parseInt(t.cap,10) || 8),
+    orient: t.orient === 'v' ? 'v' : 'h',
+    oneSided: !!t.oneSided,
+    floor: floorIds.has(t.floor) ? t.floor : floors[0].id,
+    x: Number(t.x) || 200, y: Number(t.y) || 200,
+  }));
+
+  fixtures = fixtures.map((f,i)=>{
+    const type = FIXTURE_TYPES[f.type] ? f.type : 'box';
+    return {
+      id: String(f.id ?? 'x'+i),
+      type,
+      label: f.label != null ? String(f.label) : undefined,
+      floor: floorIds.has(f.floor) ? f.floor : floors[0].id,
+      x: Number(f.x)||100, y: Number(f.y)||100,
+      w: Math.max(8, Number(f.w) || FIXTURE_TYPES[type].w),
+      h: Math.max(8, Number(f.h) || FIXTURE_TYPES[type].h),
+      rot: Number(f.rot) || 0,
+      link: floorIds.has(f.link) ? f.link : undefined,
+    };
+  });
+
+  const guests = s.guests.map((g,i)=>({
+    id: String(g.id ?? 'g'+i),
+    name: String(g.name ?? '').trim() || 'Guest '+(i+1),
+    group: String(g.group ?? ''),
+    kind: ['o','d','b'].includes(g.kind) ? g.kind : 'o',
+  }));
+
+  const out = {
+    version: 2,
+    event: {
+      title: String(s.event?.title ?? ''),
+      venue: String(s.event?.venue ?? ''),
+      date:  String(s.event?.date  ?? ''),
+    },
+    floors: floors.map((f,i)=>({
+      id: String(f.id ?? 'f'+(i+1)),
+      name: String(f.name ?? ('Floor '+(i+1))),
+      w: clamp(Number(f.w)||1600, 400, 6000),
+      h: clamp(Number(f.h)||900, 400, 6000),
+    })),
+    tables, fixtures, guests,
+    assignments: (s.assignments && typeof s.assignments === 'object') ? {...s.assignments} : {},
+  };
+  cleanAssignments(out);
+  return out;
+}
+
+function cleanAssignments(s){
+  const gids = new Set(s.guests.map(g=>g.id));
+  const tids = new Set(s.tables.map(t=>t.id));
+  for(const gid of Object.keys(s.assignments)){
+    if(!gids.has(gid) || !tids.has(s.assignments[gid])) delete s.assignments[gid];
+  }
+}
+
+function replaceState(next){
+  state = next;
+  activeFloor = state.floors[0].id;
+  selected.clear();
+  pick.clear();
+  closeModal();
+  renderAll();
+}
+
+// ---------- venue selection (edit mode) ----------
+function pickedItems(){
+  return [...pick]
+    .map(k => k[0]==='t' ? {kind:'t', obj:tableById(k.slice(2))} : {kind:'x', obj:fixtureById(k.slice(2))})
+    .filter(i => i.obj);
+}
+
+function clearPick(){
+  if(!pick.size) return;
+  pick.clear();
+  renderMap(); renderEditBar();
+}
+
+// forget keys whose item no longer exists
+function prunePick(){
+  for(const k of [...pick]){
+    if(!(k[0]==='t' ? tableById(k.slice(2)) : fixtureById(k.slice(2)))) pick.delete(k);
+  }
+}
+
+function countLabel(tables, fixtures){
+  const parts = [];
+  if(tables)   parts.push(`${tables} table${tables>1?'s':''}`);
+  if(fixtures) parts.push(`${fixtures} object${fixtures>1?'s':''}`);
+  return parts.join(' and ');
+}
+
+function deleteSelection(){
+  const items = pickedItems();
+  if(!items.length) return;
+  const tables   = items.filter(i=>i.kind==='t').map(i=>i.obj);
+  const fixtures = items.filter(i=>i.kind==='x').map(i=>i.obj);
+  const seated = tables.reduce((n,t)=>n+seatsUsed(t.id), 0);
+
+  // one empty item goes without a prompt, it is outlined on the plan anyway
+  if(items.length > 1 || seated){
+    let msg = `Delete ${countLabel(tables.length, fixtures.length)}?`;
+    if(seated) msg += `\n\n${seated} seated guest${seated>1?'s become':' becomes'} unseated.`;
+    if(!confirm(msg)) return;
+  }
+
+  const goneTables = new Set(tables.map(t=>t.id));
+  for(const gid of Object.keys(state.assignments)){
+    if(goneTables.has(state.assignments[gid])) delete state.assignments[gid];
+  }
+  state.tables = state.tables.filter(t=>!goneTables.has(t.id));
+
+  const goneFixtures = new Set(fixtures.map(f=>f.id));
+  state.fixtures = state.fixtures.filter(f=>!goneFixtures.has(f.id));
+
+  pick.clear();
+  if(openTableId && goneTables.has(openTableId)) closeModal();
+  renderAll();
+}
+
+function duplicateSelection(){
+  const items = pickedItems();
+  if(!items.length) return;
+  const floor = floorById(activeFloor);
+  pick.clear();
+  for(const {kind, obj} of items){
+    const at = {x: clamp(obj.x+60, 0, floor.w), y: clamp(obj.y+60, 0, floor.h)};
+    if(kind==='t'){
+      const copy = {...obj, ...at, id: nextId('t', state.tables), name: obj.name + ' (copy)'};
+      state.tables.push(copy);
+      pick.add(pickKey('t', copy.id));
+    }else{
+      const copy = {...obj, ...at, id: nextId('x', state.fixtures)};
+      state.fixtures.push(copy);
+      pick.add(pickKey('x', copy.id));
+    }
+  }
+  renderAll();
+}
+
+function openPickedSettings(){
+  const [it] = pickedItems();
+  if(!it) return;
+  if(it.kind==='t') openTable(it.obj.id); else openFixtureModal(it.obj.id);
+}
+
+// ---------- lookups ----------
+let groupOrder = [];
+function refreshGroupOrder(){ groupOrder = [...new Set(state.guests.map(g=>g.group))]; }
+function groupColor(group){
+  const i = groupOrder.indexOf(group);
+  return PALETTE[(i>=0?i:groupOrder.length) % PALETTE.length];
+}
+const guestById = id => state.guests.find(g=>g.id===id);
+const tableById = id => state.tables.find(t=>t.id===id);
+const fixtureById = id => state.fixtures.find(f=>f.id===id);
+const floorById = id => state.floors.find(f=>f.id===id);
+const floorName = id => floorById(id)?.name ?? '—';
+const tableGuests = tid => state.guests.filter(g=>state.assignments[g.id]===tid);
+const seatsUsed = tid => tableGuests(tid).length;
+
+// rectangular table size follows the chair count
+function rectDims(t){
+  const perSide = t.oneSided ? t.cap : Math.ceil(t.cap/2);
+  const len = Math.max(2, perSide) * SEAT;
+  return t.orient==='v' ? {w:DEPTH, h:len} : {w:len, h:DEPTH};
+}
+function tableBounds(t){
+  if(t.shape==='round'){ const r = roundRadius(t); return {w:r*2, h:r*2}; }
+  return rectDims(t);
+}
+function roundRadius(t){
+  // stop chairs overlapping on big round tables
+  return Math.max(54, (t.cap * 30) / (2*Math.PI));
+}
+
+// ---------- render ----------
+function renderAll(){
+  refreshGroupOrder();
+  prunePick();
+  if(!floorById(activeFloor)) activeFloor = state.floors[0].id;
+  renderHeader(); renderStats(); renderGroupFilter(); renderList();
+  renderTabs(); renderMap(); renderHint(); renderEditBar();
+  if(openTableId) renderModal();
+  save();
+}
+
+function renderEditBar(){
+  const bar = $('#editbar');
+  if(!editMode){ bar.hidden = true; return; }
+  const items = pickedItems();
+  const acts = ['#eb-settings','#eb-dup','#eb-del','#eb-clear'].map($);
+  bar.hidden = false;
+  bar.classList.toggle('idle', !items.length);
+
+  if(!items.length){
+    $('#editbar-text').textContent = 'Edit mode — click to select · drag to move · double-click for settings · Delete to remove';
+    acts.forEach(b=>{ b.hidden = true; });
+    return;
+  }
+  const t = items.filter(i=>i.kind==='t').length;
+  $('#editbar-text').textContent = 'Selected: ' + countLabel(t, items.length - t);
+  acts.forEach(b=>{ b.hidden = false; });
+  $('#eb-settings').disabled = items.length !== 1;
+}
+
+function renderHeader(){
+  const {title, venue} = state.event;
+  const main = title.trim() || 'Seating Planner';
+  $('#event-title').innerHTML = `🥂 ${esc(main)}` + (venue.trim() ? ` <small>· ${esc(venue)}</small>` : '');
+  document.title = title.trim() ? `${title} — Seating Planner` : 'Seating Planner';
+}
+
+function renderStats(){
+  const total = state.guests.length;
+  const assigned = state.guests.filter(g=>state.assignments[g.id]).length;
+  const seats = state.tables.reduce((s,t)=>s+t.cap, 0);
+  const o = state.guests.filter(g=>g.kind==='o').length;
+  const d = state.guests.filter(g=>g.kind==='d').length;
+  const b = state.guests.filter(g=>g.kind==='b').length;
+  $('#stats').innerHTML = total
+    ? `Seated <b>${assigned}</b> / ${total} &nbsp;·&nbsp; ${seats} seats &nbsp;·&nbsp; ${o} adults · ${d} children · ${b} infants`
+    : `<b>No guests yet</b> — use “Import guests” or load the example project.`;
+}
+
+function renderTabs(){
+  const tabs = $('#floor-tabs');
+  let html = state.floors.map(f=>{
+    const ts = state.tables.filter(t=>t.floor===f.id);
+    const cap = ts.reduce((s,t)=>s+t.cap, 0);
+    const used = ts.reduce((s,t)=>s+seatsUsed(t.id), 0);
+    return `<button class="tab ${f.id===activeFloor?'active':''}" data-floor="${esc(f.id)}">
+      <span>${esc(f.name)}</span><span class="occ">${used}/${cap}</span>
+      ${editMode && f.id===activeFloor ? '<span class="cog" data-cog="1" title="Floor settings">⚙</span>' : ''}
+    </button>`;
+  }).join('');
+  if(editMode) html += `<button class="addfloor" id="btn-add-floor">+ Floor</button>`;
+  tabs.innerHTML = html;
+
+  tabs.querySelectorAll('[data-floor]').forEach(b=>b.onclick = e=>{
+    if(e.target.dataset.cog){ openFloorModal(b.dataset.floor); return; }
+    if(b.dataset.floor === activeFloor) return;
+    activeFloor = b.dataset.floor;
+    pick.clear();
+    renderTabs(); renderMap(); renderEditBar();
+  });
+  const addBtn = $('#btn-add-floor');
+  if(addBtn) addBtn.onclick = addFloor;
+}
+
+function seatPositions(t){
+  const pos = [];
+  if(t.shape==='round'){
+    const R = roundRadius(t) + 20;
+    for(let i=0;i<t.cap;i++){
+      const a = -Math.PI/2 + i*(2*Math.PI/t.cap);
+      pos.push([t.x+R*Math.cos(a), t.y+R*Math.sin(a)]);
+    }
+    return pos;
+  }
+  const {w,h} = rectDims(t);
+  const first = t.oneSided ? t.cap : Math.ceil(t.cap/2);
+  const second = t.cap - first;
+  const off = 20; // chair offset from the table edge
+  const along = (n, c) => Array.from({length:n}, (_,i)=> c - n*SEAT/2 + SEAT/2 + i*SEAT);
+  if(t.orient==='v'){
+    for(const y of along(first, t.y))  pos.push([t.x - w/2 - off, y]);
+    for(const y of along(second, t.y)) pos.push([t.x + w/2 + off, y]);
+  }else{
+    for(const x of along(first, t.x))  pos.push([x, t.y - h/2 - off]);
+    for(const x of along(second, t.x)) pos.push([x, t.y + h/2 + off]);
+  }
+  return pos;
+}
+
+function truncName(s, max){ return s.length>max ? s.slice(0,max-1)+'…' : s; }
+
+function fixtureLabel(f){
+  const def = FIXTURE_TYPES[f.type];
+  if(f.label != null && f.label !== '') return f.label;
+  if(def.noLabel) return '';
+  return def.label;
+}
+
+function renderFixture(f){
+  const def = FIXTURE_TYPES[f.type];
+  const isLink = def.link && f.link && floorById(f.link);
+  const picked = editMode && isPicked('x', f.id);
+  const cls = ['fx', def.cls, isLink ? 'link' : '', picked ? 'picked' : ''].filter(Boolean).join(' ');
+  const x = f.x - f.w/2, y = f.y - f.h/2;
+  const rot = f.rot ? ` transform="rotate(${f.rot} ${f.x} ${f.y})"` : '';
+
+  let inner = `<rect class="body" x="${x}" y="${y}" width="${f.w}" height="${f.h}" rx="${f.type==='wall'||f.type==='column'?3:10}"/>`;
+  if(f.type==='door'){
+    // hinge on the left edge, swings down
+    const r = Math.min(f.w, 120);
+    inner += `<path class="swing" d="M ${x} ${y+f.h} a ${r} ${r} 0 0 0 ${r} ${r}"/>`;
+  }
+  const text = fixtureLabel(f);
+  if(text){
+    const icon = def.icon ? def.icon + ' ' : '';
+    inner += `<text x="${f.x}" y="${f.y+7}" text-anchor="middle">${esc(icon + text)}</text>`;
+  }
+  if(isLink) inner = `<title>Go to ${esc(floorName(f.link))}</title>` + inner;
+  if(picked){
+    inner += `<rect class="pickbox" x="${x-6}" y="${y-6}" width="${f.w+12}" height="${f.h+12}" rx="6"/>`;
+    inner += `<rect class="handle" data-resize="${esc(f.id)}" x="${x+f.w-7}" y="${y+f.h-7}" width="14" height="14" rx="3"/>`;
+  }
+
+  return `<g class="${cls}" data-fid="${esc(f.id)}"${rot}>${inner}</g>`;
+}
+
+function renderTable(t){
+  const gs = tableGuests(t.id);
+  const used = gs.length;
+  const picked = editMode && isPicked('t', t.id);
+  const cls = [used>t.cap ? 'over' : (used===t.cap ? 'full' : ''), picked ? 'picked' : ''].filter(Boolean).join(' ');
+  let shape;
+  if(t.shape==='round'){
+    shape = `<circle class="shape" cx="${t.x}" cy="${t.y}" r="${roundRadius(t)}"/>`;
+  }else{
+    const {w,h} = rectDims(t);
+    shape = `<rect class="shape" x="${t.x-w/2}" y="${t.y-h/2}" width="${w}" height="${h}" rx="10"/>`;
+  }
+  const seats = seatPositions(t);
+  let dots = '';
+  for(let i=0;i<Math.max(seats.length, gs.length);i++){
+    const p = seats[i] || seats[seats.length-1] || [t.x,t.y];
+    const g = gs[i];
+    dots += g
+      ? `<circle cx="${p[0]}" cy="${p[1]}" r="10" fill="${groupColor(g.group)}" stroke="#fff" stroke-width="2"><title>${esc(g.name)}${KIND_BADGE[g.kind]}</title></circle>`
+      : `<circle cx="${p[0]}" cy="${p[1]}" r="8" fill="#fff" stroke="#d8d0c4" stroke-width="2"/>`;
+  }
+  let nameY = t.y-4, countY = t.y+22;
+  if(t.shape==='rect' && t.orient==='v'){
+    const dh = rectDims(t).h; nameY = t.y - dh/2 - 34; countY = t.y + 7;
+  }
+  let box = '';
+  if(picked){
+    const b = tableBounds(t), pad = 34;   // clears the chairs drawn around the table
+    box = `<rect class="pickbox" x="${t.x-b.w/2-pad}" y="${t.y-b.h/2-pad}" width="${b.w+pad*2}" height="${b.h+pad*2}" rx="8"/>`;
+  }
+  return `<g class="tbl ${cls}" data-tid="${esc(t.id)}">
+    ${shape}${dots}${box}
+    <text class="tname" x="${t.x}" y="${nameY}" text-anchor="middle"><title>${esc(t.name)}</title>${esc(truncName(t.name,20))}</text>
+    <text class="tcount" x="${t.x}" y="${countY}" text-anchor="middle">${used}/${t.cap}</text>
+  </g>`;
+}
+
+function renderMap(){
+  const svg = $('#map');
+  const floor = floorById(activeFloor);
+  svg.setAttribute('viewBox', `-20 -20 ${floor.w+40} ${floor.h+40}`);
+  document.documentElement.style.setProperty('--map-w', Math.max(900, Math.round(floor.w*0.62)) + 'px');
+
+  const fx = state.fixtures.filter(f=>f.floor===activeFloor);
+  const tb = state.tables.filter(t=>t.floor===activeFloor);
+
+  svg.innerHTML = fx.map(renderFixture).join('') + tb.map(renderTable).join('');
+
+  const emptyEl = $('#map-empty');
+  const isEmpty = !fx.length && !tb.length;
+  emptyEl.hidden = !isEmpty;
+  svg.style.display = isEmpty ? 'none' : 'block';
+  if(isEmpty){
+    emptyEl.innerHTML = editMode
+      ? `This floor is empty.<br>Use <b>+ Table</b> and <b>+ Object</b> to build it.`
+      : `This floor is empty.<br>Click <b>Edit venue</b> to add tables and objects.`;
+  }
+}
+
+function renderGroupFilter(){
+  const sel = $('#group-filter');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">All groups</option>' +
+    groupOrder.map(g=>`<option value="${esc(g)}">${esc(g||'(no group)')}</option>`).join('');
+  sel.value = groupOrder.includes(cur) ? cur : '';
+}
+
+function renderList(){
+  const listEl = $('#guest-list');
+  if(!state.guests.length){
+    listEl.innerHTML = `<div class="side-empty">
+      No guest list loaded.<br><br>
+      Use <b>Import guests</b> with a CSV shaped <code>Group;Name</code>
+      (see <code>examples/guests.csv</code>), or load the example project from the <b>⋯</b> menu.
+    </div>`;
+    return;
+  }
+  const q = norm($('#search').value.trim());
+  const groupF = $('#group-filter').value;
+  const showAssigned = $('#show-assigned').checked;
+  let html = '';
+  for(const group of groupOrder){
+    if(groupF && group!==groupF) continue;
+    const all = state.guests.filter(g=>g.group===group);
+    const visible = all.filter(g=>{
+      if(q && !norm(g.name).includes(q)) return false;
+      if(!showAssigned && state.assignments[g.id]) return false;
+      return true;
+    });
+    if(!visible.length) continue;
+    const assignedCnt = all.filter(g=>state.assignments[g.id]).length;
+    html += `<div class="group-head"><span>${esc(group||'(no group)')}</span><span>${assignedCnt}/${all.length}</span></div>`;
+    for(const g of visible){
+      const t = state.assignments[g.id] ? tableById(state.assignments[g.id]) : null;
+      html += `<div class="guest ${selected.has(g.id)?'selected':''} ${t?'assigned':''}" data-gid="${esc(g.id)}" title="${esc(g.name)} — ${KIND_LABEL[g.kind]}">
+        <span class="dot" style="background:${groupColor(group)}"></span>
+        <span class="name">${esc(g.name)}${KIND_BADGE[g.kind]}</span>
+        ${t?`<span class="where">→ ${esc(t.name)}</span><button class="unassign" data-un="${esc(g.id)}" title="Unseat">✕</button>`:''}
+      </div>`;
+    }
+  }
+  listEl.innerHTML = html || '<div class="empty-note" style="padding:12px">No matches.</div>';
+}
+
+function renderHint(){
+  const hint = $('#hint');
+  if(!selected.size){ hint.hidden = true; return; }
+  const names = [...selected].map(id=>guestById(id)?.name).filter(Boolean);
+  const shown = names.slice(0,3).join(', ') + (names.length>3?` +${names.length-3}`:'');
+  $('#hint-text').textContent = `${names.length} selected: ${shown} — click a table to seat them`;
+  hint.hidden = false;
+}
+
+// ---------- modals ----------
+function openOverlay(html, wide){
+  $('#modal').className = 'modal' + (wide?' wide':'');
+  $('#modal').innerHTML = html;
+  $('#overlay').hidden = false;
+}
+function closeModal(){ openTableId = null; $('#overlay').hidden = true; }
+
+function modalHead(title, sub){
+  return `<div class="modal-head">
+    <div><h2>${title}</h2>${sub?`<div class="occ">${sub}</div>`:''}</div>
+    <button data-close="1">✕</button>
+  </div>`;
+}
+
+function wireClose(){
+  $('#modal').querySelectorAll('[data-close]').forEach(b=>b.onclick = closeModal);
+}
+
+// --- table modal ---
+function openTable(tid){ openTableId = tid; renderModal(); $('#overlay').hidden = false; }
+
+function renderModal(){
+  const t = tableById(openTableId);
+  if(!t){ closeModal(); return; }
+  const gs = tableGuests(t.id);
+  const used = gs.length;
+  const seatedHtml = gs.length ? gs.map(g=>`
+    <div class="seated">
+      <span class="dot" style="background:${groupColor(g.group)}"></span>
+      <span class="name">${esc(g.name)}${KIND_BADGE[g.kind]}</span>
+      <button data-remove="${esc(g.id)}" title="Unseat">✕</button>
+    </div>`).join('') : '<div class="empty-note">This table is empty.</div>';
+
+  const floorOpts = state.floors.map(f=>`<option value="${esc(f.id)}" ${f.id===t.floor?'selected':''}>${esc(f.name)}</option>`).join('');
+
+  openOverlay(
+    modalHead(
+      `${esc(t.name)} <small style="color:var(--muted);font-weight:400">· ${esc(floorName(t.floor))}</small>`,
+      `${used}/${t.cap} seats${used>t.cap?' · <b style="color:var(--danger)">over capacity!</b>':''}`
+    ) +
+    `<div class="modal-body">
+      ${seatedHtml}
+      <div class="add-box">
+        <input type="search" id="add-search" placeholder="Seat a guest — type a name…">
+        <div id="add-results"></div>
+      </div>
+      <details class="props" ${editMode?'open':''}>
+        <summary>Table settings</summary>
+        <div class="edit-row"><label>Name</label><input id="et-name" value="${esc(t.name)}"></div>
+        <div class="edit-row"><label>Chairs</label><input id="et-cap" type="number" min="1" max="60" value="${t.cap}"></div>
+        <div class="edit-row"><label>Shape</label><select id="et-shape">
+          <option value="rect" ${t.shape!=='round'?'selected':''}>rectangular</option>
+          <option value="round" ${t.shape==='round'?'selected':''}>round</option>
+        </select></div>
+        <div class="edit-row"><label>Orientation</label><select id="et-orient">
+          <option value="h" ${t.orient!=='v'?'selected':''}>horizontal ↔</option>
+          <option value="v" ${t.orient==='v'?'selected':''}>vertical ↕</option>
+        </select></div>
+        <div class="edit-row"><label>Floor</label><select id="et-floor">${floorOpts}</select></div>
+        <div class="edit-row"><label>One side only</label><input id="et-oneside" type="checkbox" ${t.oneSided?'checked':''}>
+          <span class="hint">chairs on a single edge (head table)</span></div>
+        <div class="edit-actions">
+          <button id="et-save" class="primary">Apply</button>
+          <button id="et-dup">Duplicate</button>
+          <button id="et-del" class="del">Delete table</button>
+        </div>
+      </details>
+    </div>`);
+
+  wireClose();
+  $('#modal').querySelectorAll('[data-remove]').forEach(b=>b.onclick = ()=>{
+    delete state.assignments[b.dataset.remove]; renderAll();
+  });
+  const addInput = $('#add-search');
+  addInput.oninput = ()=>renderAddResults(t.id, addInput.value);
+  renderAddResults(t.id, '');
+  if(!editMode) addInput.focus();
+
+  $('#et-save').onclick = ()=>{
+    t.name = $('#et-name').value.trim() || t.name;
+    t.cap = clamp(parseInt($('#et-cap').value,10) || t.cap, 1, 60);
+    t.shape = $('#et-shape').value;
+    t.orient = $('#et-orient').value;
+    t.oneSided = $('#et-oneside').checked;
+    const nf = $('#et-floor').value;
+    if(nf !== t.floor){ t.floor = nf; activeFloor = nf; }
+    renderAll();
+  };
+  $('#et-dup').onclick = ()=>{
+    const copy = {...t, id: nextId('t', state.tables), name: t.name + ' (copy)', x: clamp(t.x+140, 40, floorById(t.floor).w-40)};
+    state.tables.push(copy);
+    openTableId = copy.id;
+    renderAll();
+  };
+  $('#et-del').onclick = ()=>{
+    if(!confirm(`Delete “${t.name}”? Its guests become unseated.`)) return;
+    for(const gid of Object.keys(state.assignments)) if(state.assignments[gid]===t.id) delete state.assignments[gid];
+    state.tables = state.tables.filter(x=>x.id!==t.id);
+    closeModal(); renderAll();
+  };
+}
+
+function renderAddResults(tid, query){
+  const q = norm(query.trim());
+  const box = $('#add-results');
+  const t = tableById(tid);
+  if(!state.guests.length){ box.innerHTML = '<div class="empty-note">No guest list loaded yet.</div>'; return; }
+  if(t && seatsUsed(tid) >= t.cap){
+    box.innerHTML = '<div class="empty-note">Table is full — free a seat first.</div>';
+    return;
+  }
+  const candidates = state.guests
+    .filter(g=>!state.assignments[g.id] && (!q || norm(g.name).includes(q)))
+    .slice(0, q?30:8);
+  box.innerHTML = candidates.map(g=>`
+    <div class="guest" data-add="${esc(g.id)}">
+      <span class="dot" style="background:${groupColor(g.group)}"></span>
+      <span class="name">${esc(g.name)}${KIND_BADGE[g.kind]}</span>
+      <span class="where">${esc(g.group)}</span>
+    </div>`).join('') || '<div class="empty-note">No unseated guests match.</div>';
+  box.querySelectorAll('[data-add]').forEach(el=>el.onclick = ()=>{
+    state.assignments[el.dataset.add] = tid;
+    renderAll();
+    $('#add-search')?.focus();
+  });
+}
+
+// --- fixture modal ---
+function openFixtureModal(fid){
+  const f = fixtureById(fid);
+  if(!f) return;
+  const def = FIXTURE_TYPES[f.type];
+  const typeOpts = Object.entries(FIXTURE_TYPES)
+    .map(([k,v])=>`<option value="${k}" ${k===f.type?'selected':''}>${esc((v.icon?v.icon+' ':'')+v.label)}</option>`).join('');
+  const floorOpts = state.floors.map(fl=>`<option value="${esc(fl.id)}" ${fl.id===f.floor?'selected':''}>${esc(fl.name)}</option>`).join('');
+  const linkOpts = '<option value="">— none —</option>' + state.floors
+    .filter(fl=>fl.id!==f.floor)
+    .map(fl=>`<option value="${esc(fl.id)}" ${fl.id===f.link?'selected':''}>${esc(fl.name)}</option>`).join('');
+
+  openOverlay(
+    modalHead('Object settings', esc(def.label)) +
+    `<div class="modal-body">
+      <div class="edit-row"><label>Type</label><select id="ef-type">${typeOpts}</select></div>
+      <div class="edit-row"><label>Label</label><input id="ef-label" value="${esc(f.label ?? '')}" placeholder="${esc(def.noLabel?'(none)':def.label)}"></div>
+      <div class="edit-row"><label>Width</label><input id="ef-w" type="number" min="8" max="6000" step="1" value="${Math.round(f.w)}"></div>
+      <div class="edit-row"><label>Height</label><input id="ef-h" type="number" min="8" max="6000" step="1" value="${Math.round(f.h)}"></div>
+      <div class="edit-row"><label>Rotation</label><input id="ef-rot" type="number" min="-180" max="180" step="5" value="${Math.round(f.rot)}">
+        <span class="hint">degrees</span></div>
+      <div class="edit-row"><label>Floor</label><select id="ef-floor">${floorOpts}</select></div>
+      <div class="edit-row"><label>Leads to</label><select id="ef-link">${linkOpts}</select>
+        <span class="hint">stairs / lift</span></div>
+      <div class="edit-actions">
+        <button id="ef-save" class="primary">Apply</button>
+        <button id="ef-dup">Duplicate</button>
+        <button id="ef-del" class="del">Delete object</button>
+      </div>
+    </div>`);
+
+  wireClose();
+  $('#ef-type').onchange = ()=>{
+    const d = FIXTURE_TYPES[$('#ef-type').value];
+    $('#ef-w').value = d.w; $('#ef-h').value = d.h;
+  };
+  $('#ef-save').onclick = ()=>{
+    f.type = FIXTURE_TYPES[$('#ef-type').value] ? $('#ef-type').value : f.type;
+    const lbl = $('#ef-label').value.trim();
+    if(lbl) f.label = lbl; else delete f.label;
+    f.w = clamp(parseInt($('#ef-w').value,10) || f.w, 8, 6000);
+    f.h = clamp(parseInt($('#ef-h').value,10) || f.h, 8, 6000);
+    f.rot = clamp(parseInt($('#ef-rot').value,10) || 0, -180, 180);
+    const nf = $('#ef-floor').value;
+    if(nf !== f.floor){ f.floor = nf; activeFloor = nf; }
+    const link = $('#ef-link').value;
+    if(link && link !== f.floor) f.link = link; else delete f.link;
+    closeModal(); renderAll();
+  };
+  $('#ef-dup').onclick = ()=>{
+    const copy = {...f, id: nextId('x', state.fixtures), x: clamp(f.x+40, 20, floorById(f.floor).w-20), y: clamp(f.y+40, 20, floorById(f.floor).h-20)};
+    state.fixtures.push(copy);
+    closeModal(); renderAll();
+  };
+  $('#ef-del').onclick = ()=>{
+    state.fixtures = state.fixtures.filter(x=>x.id!==f.id);
+    closeModal(); renderAll();
+  };
+}
+
+function openFixturePicker(){
+  const items = Object.entries(FIXTURE_TYPES).map(([k,v])=>
+    `<button data-type="${k}"><span class="ic">${v.icon || '▭'}</span><span>${esc(v.label)}</span></button>`).join('');
+  openOverlay(
+    modalHead('Add an object', `It will be placed on “${esc(floorName(activeFloor))}”`) +
+    `<div class="modal-body"><div class="type-grid">${items}</div></div>`, true);
+  wireClose();
+  $('#modal').querySelectorAll('[data-type]').forEach(b=>b.onclick = ()=>{
+    const type = b.dataset.type;
+    const def = FIXTURE_TYPES[type];
+    const floor = floorById(activeFloor);
+    const f = {
+      id: nextId('x', state.fixtures), type, floor: activeFloor,
+      x: snap(floor.w/2), y: snap(floor.h/2),
+      w: def.w, h: def.h, rot: 0,
+    };
+    state.fixtures.push(f);
+    pick.clear(); pick.add(pickKey('x', f.id));
+    closeModal(); renderAll();
+    openFixtureModal(f.id);
+  });
+}
+
+// --- floor modal ---
+function openFloorModal(fid){
+  const f = floorById(fid);
+  if(!f) return;
+  const tCount = state.tables.filter(t=>t.floor===f.id).length;
+  const xCount = state.fixtures.filter(x=>x.floor===f.id).length;
+  openOverlay(
+    modalHead('Floor settings', `${tCount} tables · ${xCount} objects`) +
+    `<div class="modal-body">
+      <div class="edit-row"><label>Name</label><input id="fl-name" value="${esc(f.name)}"></div>
+      <div class="edit-row"><label>Plan width</label><input id="fl-w" type="number" min="400" max="6000" step="50" value="${f.w}"></div>
+      <div class="edit-row"><label>Plan height</label><input id="fl-h" type="number" min="400" max="6000" step="50" value="${f.h}"></div>
+      <div class="edit-row"><span class="hint">Plan units are arbitrary — a chair is 39 units, so ~1 unit ≈ 1.5 cm at a typical scale.</span></div>
+      <div class="edit-actions">
+        <button id="fl-save" class="primary">Apply</button>
+        <button id="fl-del" class="del" ${state.floors.length<2?'disabled title="A project needs at least one floor"':''}>Delete floor</button>
+      </div>
+    </div>`);
+  wireClose();
+  $('#fl-save').onclick = ()=>{
+    f.name = $('#fl-name').value.trim() || f.name;
+    f.w = clamp(parseInt($('#fl-w').value,10) || f.w, 400, 6000);
+    f.h = clamp(parseInt($('#fl-h').value,10) || f.h, 400, 6000);
+    closeModal(); renderAll();
+  };
+  $('#fl-del').onclick = ()=>{
+    if(state.floors.length < 2) return;
+    if(!confirm(`Delete “${f.name}” with its ${tCount} tables and ${xCount} objects?\nGuests seated there become unseated.`)) return;
+    const doomed = new Set(state.tables.filter(t=>t.floor===f.id).map(t=>t.id));
+    for(const gid of Object.keys(state.assignments)) if(doomed.has(state.assignments[gid])) delete state.assignments[gid];
+    state.tables = state.tables.filter(t=>t.floor!==f.id);
+    state.fixtures = state.fixtures.filter(x=>x.floor!==f.id);
+    state.fixtures.forEach(x=>{ if(x.link===f.id) delete x.link; });
+    state.floors = state.floors.filter(x=>x.id!==f.id);
+    activeFloor = state.floors[0].id;
+    closeModal(); renderAll();
+  };
+}
+
+function addFloor(){
+  const f = {id: nextId('f', state.floors), name: 'Floor ' + (state.floors.length+1), w:1600, h:900};
+  state.floors.push(f);
+  activeFloor = f.id;
+  renderAll();
+  openFloorModal(f.id);
+}
+
+// --- event details modal ---
+function openEventModal(){
+  const e = state.event;
+  openOverlay(
+    modalHead('Event details') +
+    `<div class="modal-body">
+      <div class="edit-row"><label>Event name</label><input id="ev-title" value="${esc(e.title)}" placeholder="e.g. Alex &amp; Jordan"></div>
+      <div class="edit-row"><label>Venue</label><input id="ev-venue" value="${esc(e.venue)}" placeholder="e.g. The Old Granary"></div>
+      <div class="edit-row"><label>Date</label><input id="ev-date" type="date" value="${esc(e.date)}"></div>
+      <div class="edit-actions"><button id="ev-save" class="primary">Apply</button></div>
+    </div>`);
+  wireClose();
+  $('#ev-save').onclick = ()=>{
+    state.event = {
+      title: $('#ev-title').value.trim(),
+      venue: $('#ev-venue').value.trim(),
+      date:  $('#ev-date').value,
+    };
+    closeModal(); renderAll();
+  };
+}
+
+// ---------- guest list interactions ----------
+$('#guest-list').addEventListener('click', e=>{
+  const un = e.target.closest('[data-un]');
+  if(un){ delete state.assignments[un.dataset.un]; renderAll(); return; }
+  const row = e.target.closest('[data-gid]');
+  if(!row) return;
+  const gid = row.dataset.gid;
+  if(selected.has(gid)) selected.delete(gid); else selected.add(gid);
+  renderList(); renderHint();
+});
+
+$('#search').addEventListener('input', renderList);
+$('#group-filter').addEventListener('change', renderList);
+$('#show-assigned').addEventListener('change', renderList);
+$('#hint-cancel').addEventListener('click', ()=>{ selected.clear(); renderList(); renderHint(); });
+
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape'){
+    if(!$('#overlay').hidden) closeModal();
+    else if(pick.size) clearPick();
+    else if(selected.size){ selected.clear(); renderList(); renderHint(); }
+    return;
+  }
+  if(e.key!=='Delete' && e.key!=='Backspace') return;
+  if(!editMode || !pick.size || !$('#overlay').hidden) return;
+  if(/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return;
+  e.preventDefault();
+  deleteSelection();
+});
+
+$('#eb-settings').addEventListener('click', openPickedSettings);
+$('#eb-dup').addEventListener('click', duplicateSelection);
+$('#eb-del').addEventListener('click', deleteSelection);
+$('#eb-clear').addEventListener('click', clearPick);
+
+$('#overlay').addEventListener('click', e=>{ if(e.target.id==='overlay') closeModal(); });
+
+// ---------- map: drag, resize, click ----------
+(function(){
+  const svg = $('#map');
+  let drag = null;        // {kind:'move'|'resize', ...}
+  let suppressClick = false;
+  let lastDown = {key:null, t:0};   // for detecting a double-press (see below)
+
+  function svgPoint(e){
+    const pt = new DOMPoint(e.clientX, e.clientY);
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  svg.addEventListener('pointerdown', e=>{
+    if(!editMode) return;
+    const handle = e.target.closest('[data-resize]');
+    const p = svgPoint(e);
+    if(handle){
+      const f = fixtureById(handle.dataset.resize);
+      if(!f) return;
+      drag = {kind:'resize', type:'fx', id:f.id, x0:p.x, y0:p.y, w0:f.w, h0:f.h, moved:false};
+      svg.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      return;
+    }
+    const g = e.target.closest('.tbl, .fx');
+    if(!g) return;
+    const isTable = g.classList.contains('tbl');
+    const obj = isTable ? tableById(g.dataset.tid) : fixtureById(g.dataset.fid);
+    if(!obj) return;
+
+    // select on press so that press-and-drag moves what you grabbed
+    const key = pickKey(isTable?'t':'x', obj.id);
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    if(additive){
+      if(pick.has(key)) pick.delete(key); else pick.add(key);
+    }else if(!pick.has(key)){
+      pick.clear(); pick.add(key);
+    }
+    renderMap(); renderEditBar();
+    if(!pick.has(key)){ suppressClick = true; return; }  // shift-click deselected it
+
+    // preventDefault below kills the native click/dblclick, so detect it here
+    const now = Date.now();
+    const doublePress = lastDown.key === key && (now - lastDown.t) < 400;
+    lastDown = {key, t:now};
+    if(doublePress && !additive){
+      if(isTable) openTable(obj.id); else openFixtureModal(obj.id);
+      return;
+    }
+
+    // dragging one member drags the whole selection
+    drag = {
+      kind:'move', moved:false,
+      items: pickedItems()
+        .filter(i => i.obj.floor === activeFloor)
+        .map(i => ({obj:i.obj, dx:p.x-i.obj.x, dy:p.y-i.obj.y})),
+    };
+    svg.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  svg.addEventListener('pointermove', e=>{
+    if(!drag) return;
+    const floor = floorById(activeFloor);
+    const p = svgPoint(e);
+    if(drag.kind==='resize'){
+      const f = fixtureById(drag.id);
+      if(!f) return;
+      // handle is at the bottom-right corner and the centre stays put,
+      // so the size changes by twice the pointer delta
+      const w = clamp(snap(drag.w0 + (p.x-drag.x0)*2), 8, 6000);
+      const h = clamp(snap(drag.h0 + (p.y-drag.y0)*2), 8, 6000);
+      if(w!==f.w || h!==f.h){ f.w = w; f.h = h; drag.moved = true; renderMap(); }
+      return;
+    }
+    let changed = false;
+    for(const it of drag.items){
+      const nx = clamp(snap(p.x-it.dx), 0, floor.w);
+      const ny = clamp(snap(p.y-it.dy), 0, floor.h);
+      if(nx!==it.obj.x || ny!==it.obj.y){ it.obj.x = nx; it.obj.y = ny; changed = true; }
+    }
+    if(changed){ drag.moved = true; renderMap(); }
+  });
+
+  function endDrag(){
+    if(!drag) return;
+    if(drag.moved){ suppressClick = true; save(); renderTabs(); }
+    drag = null;
+  }
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
+
+  svg.addEventListener('click', e=>{
+    if(suppressClick){ suppressClick = false; return; }
+
+    if(editMode){
+      // selection happened on pointerdown; bare canvas clears it
+      if(!e.target.closest('.tbl, .fx')) clearPick();
+      return;
+    }
+
+    const fxEl = e.target.closest('.fx');
+    if(fxEl){
+      const f = fixtureById(fxEl.dataset.fid);
+      if(!f) return;
+      if(f.link && floorById(f.link)){ activeFloor = f.link; renderTabs(); renderMap(); }
+      return;
+    }
+
+    const tEl = e.target.closest('.tbl');
+    if(!tEl) return;
+    const tid = tEl.dataset.tid;
+    if(selected.size){
+      const t = tableById(tid);
+      const taken = tableGuests(tid).filter(x=>!selected.has(x.id)).length;
+      const free = t.cap - taken;
+      if(selected.size > free){
+        alert(`Not enough room at “${t.name}” — ${Math.max(0,free)} free, ${selected.size} selected.`);
+        return;
+      }
+      for(const gid of selected) state.assignments[gid] = tid;
+      selected.clear();
+      renderAll();
+    }else{
+      openTable(tid);
+    }
+  });
+
+})();
+
+// ---------- toolbar ----------
+$('#btn-edit').addEventListener('click', ()=>{
+  editMode = !editMode;
+  document.body.classList.toggle('editing', editMode);
+  $('#btn-edit').classList.toggle('toggled', editMode);
+  $('#btn-add-table').hidden = !editMode;
+  $('#btn-add-fixture').hidden = !editMode;
+  pick.clear();
+  if(editMode){ selected.clear(); renderList(); renderHint(); }
+  renderTabs(); renderMap(); renderEditBar();
+});
+
+$('#btn-add-table').addEventListener('click', ()=>{
+  const floor = floorById(activeFloor);
+  const n = state.tables.length + 1;
+  const t = {
+    id: nextId('t', state.tables), name: 'Table ' + n,
+    shape:'rect', cap:10, orient:'h', oneSided:false,
+    floor: activeFloor, x: snap(floor.w/2), y: snap(floor.h/2),
+  };
+  state.tables.push(t);
+  pick.clear(); pick.add(pickKey('t', t.id));
+  renderAll();
+  openTable(t.id);
+});
+
+$('#btn-add-fixture').addEventListener('click', openFixturePicker);
+
+// ⋯ menu
+(function(){
+  const btn = $('#btn-menu'), menu = $('#menu');
+  btn.addEventListener('click', e=>{ e.stopPropagation(); menu.hidden = !menu.hidden; });
+  document.addEventListener('click', ()=>{ menu.hidden = true; });
+  menu.addEventListener('click', e=>{
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    menu.hidden = true;
+    if(act==='details') openEventModal();
+    if(act==='example'){
+      if(confirm('Replace the current plan with the example project?\nAnything unsaved is lost.')) replaceState(exampleState());
+    }
+    if(act==='blank'){
+      if(confirm('Start a blank project?\nGuests, tables, objects and floors are all cleared.')) replaceState(blankState());
+    }
+    if(act==='clear'){
+      if(confirm('Unseat every guest? (The guest list and the venue stay.)')){ state.assignments = {}; renderAll(); }
+    }
+  });
+})();
+
+// ---------- export / import ----------
+function download(name, content, type){
+  const blob = new Blob([content], {type});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+}
+function slug(s){
+  return norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'seating-plan';
+}
+
+$('#btn-export-json').addEventListener('click', ()=>{
+  download(`${slug(state.event.title || 'seating-plan')}-${today()}.json`,
+    JSON.stringify({...state, savedAt:new Date().toISOString()}, null, 1),
+    'application/json');
+});
+
+$('#btn-export-csv').addEventListener('click', ()=>{
+  const cell = v => /[";\n]/.test(v) ? '"'+String(v).replaceAll('"','""')+'"' : String(v);
+  const rows = [['Table','Floor','Name','Group','Age']];
+  for(const f of state.floors){
+    for(const t of state.tables.filter(t=>t.floor===f.id)){
+      for(const g of tableGuests(t.id)) rows.push([t.name, f.name, g.name, g.group, KIND_LABEL[g.kind]]);
+    }
+  }
+  for(const g of state.guests.filter(g=>!state.assignments[g.id])) rows.push(['UNSEATED','', g.name, g.group, KIND_LABEL[g.kind]]);
+  const csv = '﻿' + rows.map(r=>r.map(cell).join(';')).join('\r\n');
+  download(`seating-by-table-${today()}.csv`, csv, 'text/csv;charset=utf-8');
+});
+
+$('#btn-import-json').addEventListener('click', ()=>$('#file-json').click());
+$('#file-json').addEventListener('change', e=>{
+  const f = e.target.files[0]; e.target.value = '';
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = ()=>{
+    let next;
+    try{ next = normalizeState(JSON.parse(r.result)); }
+    catch(err){ next = null; }
+    if(!next){ alert('That does not look like a plan saved by this app (.json).'); return; }
+    replaceState(next);
+    alert(`Loaded: ${next.guests.length} guests, ${next.tables.length} tables, ${next.floors.length} floor(s), ${Object.keys(next.assignments).length} seated.`);
+  };
+  r.readAsText(f, 'utf-8');
+});
+
+$('#btn-import-guests').addEventListener('click', ()=>$('#file-csv').click());
+$('#file-csv').addEventListener('change', e=>{
+  const f = e.target.files[0]; e.target.value = '';
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = ()=>importGuests(String(r.result));
+  r.readAsText(f, 'utf-8');
+});
+
+function parseCsv(text){
+  const lines = text.replace(/^﻿/,'').split(/\r\n|\n|\r/).filter(l=>l.trim()!=='');
+  if(!lines.length) return [];
+  const counts = d => lines.slice(0,5).reduce((s,l)=>s+(l.split(d).length-1),0);
+  const delim = [';','\t',','].sort((a,b)=>counts(b)-counts(a))[0];
+  return lines.map(line=>{
+    const cells = []; let cur = '', inQ = false;
+    for(let i=0;i<line.length;i++){
+      const c = line[i];
+      if(inQ){
+        if(c==='"' && line[i+1]==='"'){ cur+='"'; i++; }
+        else if(c==='"') inQ = false;
+        else cur += c;
+      }else if(c==='"') inQ = true;
+      else if(c===delim){ cells.push(cur); cur=''; }
+      else cur += c;
+    }
+    cells.push(cur);
+    return cells.map(x=>x.trim());
+  });
+}
+
+// CSV is Group;Name, or a single Name column.
+// A blank group inherits the group from the row above.
+// Name* is a child (4-12), Name** an infant (<4). Both take a seat.
+function parseGuestsCsv(text){
+  const rows = parseCsv(text);
+  if(!rows.length) return [];
+  const looksHeader = rows[0].some(c=>/^(name|group|guest)$/i.test(c));
+  const dataRows = looksHeader ? rows.slice(1) : rows;
+  let prevGroup = '';
+  const out = [];
+  for(const cells of dataRows){
+    let group, nameRaw;
+    if(cells.length>=2){ [group, nameRaw] = cells; } else { group=''; nameRaw = cells[0]; }
+    nameRaw = (nameRaw||'').trim();
+    if(!nameRaw) continue;
+    group = (group||'').trim() || prevGroup;
+    prevGroup = group;
+    const stars = nameRaw.length - nameRaw.replace(/\*+$/,'').length;
+    const name = nameRaw.replace(/\*+$/,'').replace(/\s+/g,' ').trim();
+    if(!name) continue;
+    out.push({id:'g'+(out.length+1), name, group, kind: stars===0?'o':(stars===1?'d':'b')});
+  }
+  return out;
+}
+
+function importGuests(text){
+  const newGuests = parseGuestsCsv(text);
+  if(!newGuests.length){ alert('No names found in that file.'); return; }
+
+  // keep existing seating by name, in order so duplicates line up
+  const oldByName = new Map();
+  for(const g of state.guests){
+    const k = norm(g.name);
+    if(!oldByName.has(k)) oldByName.set(k, []);
+    oldByName.get(k).push(g);
+  }
+  const newAssignments = {};
+  let kept = 0;
+  for(const ng of newGuests){
+    const queue = oldByName.get(norm(ng.name));
+    const old = queue && queue.shift();
+    if(old && state.assignments[old.id]){ newAssignments[ng.id] = state.assignments[old.id]; kept++; }
+  }
+  const lost = [...oldByName.values()].flat().filter(g=>state.assignments[g.id]).map(g=>g.name);
+
+  state.guests = newGuests;
+  state.assignments = newAssignments;
+  cleanAssignments(state);
+  selected.clear(); closeModal(); renderAll();
+
+  let msg = `Imported ${newGuests.length} guests. Seating kept for ${kept}.`;
+  if(lost.length) msg += `\n\nWere seated but are not in the new list:\n– ${lost.join('\n– ')}`;
+  alert(msg);
+}
+
+// ---------- print ----------
+function buildPrintView(){
+  const e = state.event;
+  const heading = e.title.trim() ? `Seating plan — ${e.title}` : 'Seating plan';
+  const sub = [e.venue, e.date ? new Date(e.date+'T00:00').toLocaleDateString() : '']
+    .filter(Boolean).join(' · ') || new Date().toLocaleDateString();
+  let html = `<h1>${esc(heading)}</h1><p class="pdate">${esc(sub)}</p>`;
+
+  for(const f of state.floors){
+    const tables = state.tables.filter(t=>t.floor===f.id).filter(t=>tableGuests(t.id).length);
+    if(!tables.length) continue;
+    if(state.floors.length > 1) html += `<h2 class="pfloor">${esc(f.name)}</h2>`;
+    html += '<div class="pgrid">';
+    for(const t of tables){
+      const gs = tableGuests(t.id);
+      html += `<div class="ptable"><h3>${esc(t.name)} <small>· ${gs.length}/${t.cap}</small></h3><ol>`;
+      html += gs.map(g=>`<li>${esc(g.name)}${KIND_BADGE[g.kind]}</li>`).join('');
+      html += '</ol></div>';
+    }
+    html += '</div>';
+  }
+
+  const un = state.guests.filter(g=>!state.assignments[g.id]);
+  if(un.length){
+    html += `<h2 class="pfloor">Unseated (${un.length})</h2><div class="pgrid"><div class="ptable"><ol>`;
+    html += un.map(g=>`<li>${esc(g.name)}${KIND_BADGE[g.kind]} — ${esc(g.group)}</li>`).join('');
+    html += '</ol></div></div>';
+  }
+  $('#print-view').innerHTML = html;
+}
+$('#btn-print').addEventListener('click', ()=>{ buildPrintView(); window.print(); });
+window.addEventListener('beforeprint', buildPrintView);
+
+renderAll();
+</script>
+</body>
+</html>

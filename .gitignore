@@ -1,0 +1,6 @@
+# local working files
+deploy.sh
+/guests.csv
+/seating-by-table-*.csv
+/*.json
+.~lock*
